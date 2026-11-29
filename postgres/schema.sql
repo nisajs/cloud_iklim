@@ -35,3 +35,29 @@ create table if not exists laporan_warga (
 create index if not exists sensor_log_created_idx    on sensor_log (created_at desc);
 create index if not exists status_log_created_idx    on status_log (created_at desc);
 create index if not exists laporan_warga_created_idx on laporan_warga (created_at desc);
+
+create table if not exists app_user (
+  id            uuid primary key default gen_random_uuid(),
+  name          text not null,
+  email         text not null,
+  password_hash text not null,
+  role          text not null check (role in ('petugas', 'warga')),
+  created_at    timestamptz not null default now()
+);
+
+create unique index if not exists app_user_email_idx on app_user (lower(email));
+
+create table if not exists auth_session (
+  token_hash text primary key,
+  user_id    uuid not null references app_user(id) on delete cascade,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists auth_session_user_idx on auth_session (user_id);
+
+alter table laporan_warga
+  add column if not exists user_id uuid references app_user(id) on delete set null;
+
+create index if not exists laporan_warga_user_created_idx
+  on laporan_warga (user_id, created_at desc);

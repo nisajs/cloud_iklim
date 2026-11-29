@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { query } from "@/lib/db";
+import { apiUser } from "@/lib/session";
 import { hapusFoto, simpanFoto } from "@/lib/foto";
 import { jenisGambar } from "@/lib/input";
 import { nilaiFoto } from "@/lib/gemini";
@@ -14,8 +15,10 @@ const MAKS_PER_MENIT = 10; // rem sederhana agar kuota Gemini & penyimpanan tida
 const salah = (error: string, status = 400) => Response.json({ error }, { status });
 
 // POST /api/laporan  (multipart/form-data: foto, lokasi, keterangan)
-// Terbuka untuk warga, jadi tidak memakai API key.
+// POST membutuhkan sesi warga agar laporan terikat ke pemiliknya.
 export async function POST(req: Request) {
+  const user = await apiUser("warga");
+  if (user instanceof Response) return user;
   let form: FormData;
   try {
     form = await req.formData();
@@ -52,16 +55,16 @@ export async function POST(req: Request) {
 
     // 1) Simpan foto
     const nama = `${crypto.randomUUID()}.${jenis.ext}`;
-    await simpanFoto(nama, isi);
+    await simpanFoto(nama, isi, jenis.mime);
 
     // 2) Simpan laporan lebih dulu, supaya tetap tercatat walau Gemini gagal
     let baris;
     try {
       [baris] = await query(
-        `insert into laporan_warga (lokasi, keterangan, foto_url, foto_path)
-         values ($1, $2, $3, $4)
+        `insert into laporan_warga (user_id, lokasi, keterangan, foto_url, foto_path)
+         values ($1, $2, $3, $4, $5)
          returning id, lokasi, keterangan, foto_url, created_at`,
-        [lokasi, keterangan || null, `/api/foto/${nama}`, nama],
+        [user.id, lokasi, keterangan || null, `/api/foto/${nama}`, nama],
       );
     } catch (err) {
       await hapusFoto(nama); // jangan tinggalkan foto yatim
@@ -111,14 +114,21 @@ async function perbaruiValidasi() {
 
 // GET /api/laporan : 20 laporan terbaru untuk dashboard
 export async function GET() {
+  const user = await apiUser();
+  if (user instanceof Response) return user;
   await connection(); // selalu ambil data saat diminta, bukan saat build
-
   try {
-    const laporan = await query(
-      `select id, lokasi, keterangan, foto_url, genangan_terlihat, hasil_gemini, created_at
-       from laporan_warga order by created_at desc, id desc limit 20`,
-    );
-    return Response.json({ laporan });
+    const laporan = user.role === "petugas"
+      ? await query(
+          `select id, lokasi, keterangan, foto_url, genangan_terlihat, hasil_gemini, created_at
+           from laporan_warga order by created_at desc, id desc limit 20`,
+        )
+      : await query(
+          `select id, lokasi, keterangan, foto_url, genangan_terlihat, hasil_gemini, created_at
+           from laporan_warga where user_id = $1 order by created_at desc, id desc limit 20`,
+          [user.id],
+        );
+    return Response.json({ laporan }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (err) {
     console.error("GET /api/laporan gagal:", err);
     return salah("Gagal mengambil laporan", 500);

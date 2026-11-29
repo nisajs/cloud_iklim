@@ -14,7 +14,7 @@ export type DataStatus = {
   grafik: { waktu: string; cm: number }[];
 };
 
-/** Mengambil /api/status berulang kali. Dipakai di /lapor dan dashboard. */
+/** Mengambil /api/status berulang kali untuk dashboard warga dan petugas. */
 export function useStatus(jedaMs = 3000) {
   const [data, setData] = useState<DataStatus | null>(null);
   const [gagal, setGagal] = useState(false);

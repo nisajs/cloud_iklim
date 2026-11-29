@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  output: "standalone", // gambar Docker kecil: hanya berkas yang dipakai server
   experimental: {
     agentFeedback: true,
   },

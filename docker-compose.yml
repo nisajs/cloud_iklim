@@ -1,0 +1,76 @@
+# Satu stack lengkap: aplikasi, PostgreSQL, dan MinIO.
+# Variabel dibaca dari .env (VM) atau lewat `docker compose --env-file .env.local ...` (lokal).
+# Nama proyek dipatok agar nama volume sama di semua VM hasil clone.
+name: siagaiklim
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PGUSER}
+      POSTGRES_PASSWORD: ${PGPASSWORD}
+      POSTGRES_DB: ${PGDATABASE}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Dijalankan otomatis hanya saat volume masih kosong (boot pertama tiap VM)
+      - ./postgres/schema.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    build:
+      context: ./deploy
+      dockerfile: minio.Dockerfile
+    image: siagaiklim-minio:RELEASE.2025-10-15T17-29-55Z
+    restart: unless-stopped
+    environment:
+      # shortcut: aplikasi memakai akun root MinIO; buat service account bila bucket lain ditambahkan
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
+    volumes:
+      - miniodata:/data
+    ports:
+      # Hanya loopback: untuk `npm run dev` lokal dan konsol admin lewat SSH tunnel.
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    image: siagaiklim-app:local
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Menimpa nilai lokal di .env agar app menjangkau container lain
+      PGHOST: postgres
+      PGPORT: "5432"
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: "9000"
+      MINIO_USE_SSL: "false"
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+volumes:
+  pgdata:
+  miniodata:

@@ -6,9 +6,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "buat:petugas": "node scripts/buat-petugas.mjs"
   },
   "dependencies": {
+    "ini": "^7.0.0",
+    "minio": "^8.0.7",
     "mqtt": "^5.16.1",
     "next": "16.4.6",
     "pg": "^8.23.1",

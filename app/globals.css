@@ -5,3 +5,21 @@ body {
   color: #16324f;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
+
+a,
+button,
+label[for],
+input[type="checkbox"],
+input[type="radio"] {
+  cursor: pointer;
+}
+
+button:disabled,
+input:disabled {
+  cursor: not-allowed;
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid #16324f;
+  outline-offset: 2px;
+}

@@ -1,0 +1,9 @@
+node_modules
+.next
+.git
+.env*
+uploads
+deploy
+*.md
+.omp
+npm-debug.log*
